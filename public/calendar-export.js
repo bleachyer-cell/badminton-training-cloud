@@ -148,8 +148,15 @@ function sidebar(ctx,d,y,h,legendOnly=false){
  [['训练',A.blueFill,A.blue],['取消 / 备注',A.redFill,A.red],['周期外',A.off,A.muted]].forEach(([label,fill,color],i)=>{tile(ctx,SX+22,yy+61+i*38,25,25,fill,null,6);text(ctx,label,SX+61,yy+60+i*38,22,color)});
 }
 function sidebarArt(ctx,y,h){
- if(h<168)return;tile(ctx,SX,y,SIDE,h-10,'#edf4fa',null,16);
- const mid=y+(h-10)/2;court(ctx,SX+37,mid-58,SIDE-74,Math.min(125,h-40),.9);racket(ctx,SX+155,mid-4,1.45,-.65);shuttle(ctx,SX+270,mid-22,1.1,.52,'#699bc6');
+ if(h<168)return;
+ // Single understated illustration on the open report background, without a repeated card.
+ const mid=y+Math.min(h-88,h*.49);
+ ctx.save();ctx.fillStyle='#edf3fa';ctx.beginPath();ctx.moveTo(SX,y+h*.32);
+ ctx.bezierCurveTo(SX+SIDE*.38,y+h*.48,SX+SIDE*.64,y+h*.08,SX+SIDE,y+h*.18);
+ ctx.lineTo(SX+SIDE,y+h);ctx.lineTo(SX,y+h);ctx.closePath();ctx.fill();ctx.restore();
+ court(ctx,SX+29,mid-44,SIDE-58,Math.min(125,h-60),.78);
+ racket(ctx,SX+155,mid-4,1.35,-.65);
+ shuttle(ctx,SX+273,mid-22,1.05,.52,'#699bc6',.9);
 }
 function rowHeight(d,m){return Math.max(608,85+actualRows(d,m).length*42+18)}
 function drawMonth(ctx,d,m,y,h,extras){
@@ -211,7 +218,7 @@ function* overviewBands(d,months){
  const extras=[],head=surface(OW,HEAD);overviewHeader(head.getContext('2d'),d,monthName(months[0])+' — '+monthName(months.at(-1)));yield head;
  for(let i=0;i<months.length;i++){
   const h=rowHeight(d,months[i]),c=surface(OW,h),ctx=c.getContext('2d');
-  drawMonth(ctx,d,months[i],0,h,extras);if(i===0)sidebar(ctx,d,0,h);else if(i===1){monthTrend(ctx,d,0,h-12,months);const th=82+Math.min(months.length,Math.max(0,Math.floor((h-112)/48)))*48;sidebarArt(ctx,th+18,h-th-18)}else if(i===2)sidebarArt(ctx,0,Math.min(260,h));yield c;
+  drawMonth(ctx,d,months[i],0,h,extras);if(i===0)sidebar(ctx,d,0,h);else if(i===1){monthTrend(ctx,d,0,h-12,months);const th=82+Math.min(months.length,Math.max(0,Math.floor((h-112)/48)))*48;if(months.length===2)sidebarArt(ctx,th+18,h-th-18)}else if(i===2)sidebarArt(ctx,0,Math.min(330,h));yield c;
  }
  yield* overviewNotes(extras);yield surface(OW,18);
 }
@@ -222,7 +229,7 @@ function* pages(d,months){
   while(i<months.length){const h=rowHeight(d,months[i]);if(group.length&&used+h>OH-25)break;group.push([months[i++],h]);used+=h}
   const extras=[],c=surface(OW,OH),ctx=c.getContext('2d');
   overviewHeader(ctx,d,monthName(group[0][0])+' — '+monthName(group.at(-1)[0]),'第 '+(++page)+' 页');
-  let y=HEAD;for(let j=0;j<group.length;j++){const [m,h]=group[j];drawMonth(ctx,d,m,y,h,extras);if(!j)sidebar(ctx,d,y,h);else if(j===1){monthTrend(ctx,d,y,h-12,months);const th=82+Math.min(months.length,Math.max(0,Math.floor((h-112)/48)))*48;sidebarArt(ctx,y+th+18,h-th-18)}else if(j===2)sidebarArt(ctx,y,Math.min(260,h));y+=h}
+  let y=HEAD;for(let j=0;j<group.length;j++){const [m,h]=group[j];drawMonth(ctx,d,m,y,h,extras);if(!j)sidebar(ctx,d,y,h);else if(j===1){monthTrend(ctx,d,y,h-12,months);const th=82+Math.min(months.length,Math.max(0,Math.floor((h-112)/48)))*48;if(group.length===2)sidebarArt(ctx,y+th+18,h-th-18)}else if(j===2&&page===1)sidebarArt(ctx,y,Math.min(330,h));y+=h}
   yield c;
   for(const band of overviewNotes(extras)){const p=surface(OW,OH);overviewHeader(p.getContext('2d'),d,'完整备注','备注续页');p.getContext('2d').drawImage(band,0,HEAD);band.width=band.height=1;yield p}
  }
