@@ -82,7 +82,98 @@ function* notePages(d,m,extras){
  }
  if(c)yield c;
 }
-function* pages(d,months){for(const m of months){const {canvas:c,extras}=monthPage(d,m);yield c;yield* notePages(d,m,extras)}}
+// Compact two-column overview; identical month cards regardless of cycle length.
+const OW=2400,OH=1698,HEAD=248,RH=704,MARGIN=54,GAP=28,CARD=(OW-2*MARGIN-GAP)/2,BG='#f5f8f6';
+function surface(w,h,fill=BG){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw Error('浏览器不支持图片生成');rect(ctx,0,0,w,h,fill);return c}
+function overviewHeader(ctx,d,range='',page=''){
+ rect(ctx,0,0,OW,10,colors.green);
+ text(ctx,'BADMINTON  /  TRAINING LOG',54,29,23,colors.green,true);
+ text(ctx,'羽毛球训练周期月历总览',54,65,56,colors.ink,true);
+ const meta=d.cycle.name+'  ·  '+d.cycle.start+' — '+(d.cycle.end||'进行中（截至 '+d.today+'）');
+ const metaLines=wrap(ctx,meta,OW-108,24);
+ metaLines.slice(0,2).forEach((line,i)=>text(ctx,line,54,135+i*29,24,colors.muted));
+ right(ctx,range,OW-54,38,24,colors.muted,true);
+ right(ctx,page,OW-54,78,21,colors.muted);
+ const cancels=Object.entries(d.entries).filter(([s,r])=>s>=d.cycle.start&&s<=d.end&&s<=d.today&&!r.minutes&&/取消|停训/.test(r.note||'')).length;
+ const stats=[['累计训练',duration(d.total.minutes)],['训练天数',d.total.days+'天'],['取消',cancels+'次']];
+ let x=54;
+ for(const [label,value] of stats){text(ctx,label,x,207,23,colors.muted);font(ctx,23);const w=ctx.measureText(label).width;text(ctx,value,x+w+15,197,32,colors.green,true);font(ctx,32,true);x+=w+15+ctx.measureText(value).width+70;}
+ const legends=[['已训练','#e6f3e9',153],['取消 / 备注','#fff0df',225],['周期外','#eef1ef',146]];
+ x=OW-54-legends.reduce((n,l)=>n+l[2],0);
+ for(const [label,fill,width] of legends){tile(ctx,x,207,23,23,fill,'#d5e3d9',5);text(ctx,label,x+33,205,23,colors.muted);x+=width}
+}
+function overviewMonth(ctx,d,m,x,y,extras){
+ const w=CARD,h=RH-18,limit=step(next(m),-1),offset=(parse(m).getUTCDay()+6)%7,n=Number(limit.slice(8));
+ tile(ctx,x,y,w,h,'#ffffff','#d9e5dc',20);
+ tile(ctx,x+15,y+15,w-30,65,'#e8f3eb',null,12);
+ text(ctx,monthName(m),x+35,y+29,33,colors.green,true);
+ const total=summary(d.entries,d.cycle.start>m?d.cycle.start:m,d.end<limit?d.end:limit,d.today);
+ right(ctx,compactDuration(total.minutes)+'  /  '+total.days+'天',x+w-35,y+35,24,colors.green,true);
+ const pad=18,space=5,cw=(w-2*pad-space*6)/7,gridY=y+120,ch=88;
+ for(let j=0;j<7;j++){font(ctx,21,true);ctx.fillStyle=j>=5?'#74867b':colors.muted;ctx.textAlign='center';ctx.fillText(weekdays[(j+1)%7],x+pad+j*(cw+space)+cw/2,y+91);ctx.textAlign='left'}
+ for(let i=0;i<42;i++){
+  const s=step(m,i-offset);if(s<m||s>limit)continue;
+  const bx=x+pad+(i%7)*(cw+space),by=gridY+Math.floor(i/7)*(ch+space),inside=s>=d.cycle.start&&s<=d.end&&s<=d.today;
+  const r=inside?d.entries[s]:null,train=r&&r.minutes>0,note=r&&r.note&&r.note.trim(),cancel=note&&!train&&/取消|停训/.test(r.note);
+  const fill=!inside?'#eef1ef':train?'#e6f3e9':note?'#fff0df':'#fafcfb';
+  const stroke=!inside?'#e6eae7':train?'#c9e3d1':note?'#f1d7b8':'#e2eae5';
+  tile(ctx,bx,by,cw,ch,fill,stroke,8);
+  text(ctx,Number(s.slice(8)),bx+9,by+8,24,inside?colors.ink:'#a7b2ab',true);
+  if(!inside)continue;
+  if(train||cancel){
+   const label=train?compactDuration(r.minutes):'取消';
+   let fs=25;font(ctx,fs,true);while(ctx.measureText(label).width>cw-48&&fs>15)font(ctx,--fs,true);
+   right(ctx,label,bx+cw-9,by+9,fs,train?colors.green:colors.orange,true);
+  }
+  if(note){
+   const lines=wrap(ctx,r.note,cw-18,17),overflow=lines.length>2;
+   const show=overflow?[lines[0],'备注见下方']:lines;
+   show.forEach((line,j)=>text(ctx,line,bx+9,by+41+j*20,17,train?'#3d6350':colors.orange));
+   if(overflow)extras.push({date:s,note:r.note});
+  }
+ }
+}
+function* overviewRows(d,months,extras){
+ for(let i=0;i<months.length;i+=2){const c=surface(OW,RH),ctx=c.getContext('2d');overviewMonth(ctx,d,months[i],MARGIN,0,extras);if(months[i+1])overviewMonth(ctx,d,months[i+1],MARGIN+CARD+GAP,0,extras);yield c}
+}
+function* overviewNotes(extras){
+ if(!extras.length)return;
+ // Full notes follow the calendars, retaining original text and date.
+ const maxH=RH, startY=62, lineH=31;
+ let c=surface(OW,maxH),ctx=c.getContext('2d'),y=startY;
+ const title=()=>text(ctx,'完整备注',MARGIN,13,29,colors.green,true);title();
+ for(const row of extras){
+  const lines=wrap(ctx,row.note,OW-2*MARGIN-34,24);let idx=0;
+  while(idx<lines.length){
+   if(y+79>maxH-22){yield c;c=surface(OW,maxH);ctx=c.getContext('2d');title();y=startY}
+   text(ctx,row.date+(idx?'（续）':''),MARGIN+15,y,25,colors.green,true);y+=37;
+   while(idx<lines.length&&y+lineH<=maxH-22){text(ctx,lines[idx++],MARGIN+15,y,24,colors.ink);y+=lineH}
+   y+=15;
+   if(idx<lines.length){yield c;c=surface(OW,maxH);ctx=c.getContext('2d');title();y=startY}
+  }
+ }
+ const trimmed=surface(OW,Math.min(maxH,y+16));trimmed.getContext('2d').drawImage(c,0,0);c.width=c.height=1;yield trimmed;
+}
+function* overviewBands(d,months){
+ const extras=[],headerCanvas=surface(OW,HEAD);
+ overviewHeader(headerCanvas.getContext('2d'),d,monthName(months[0])+' — '+monthName(months[months.length-1]));
+ yield headerCanvas;
+ yield* overviewRows(d,months,extras);
+ yield* overviewNotes(extras);
+ yield surface(OW,28);
+}
+function* pages(d,months){
+ const count=Math.ceil(months.length/4);
+ for(let i=0;i<months.length;i+=4){
+  const group=months.slice(i,i+4),extras=[],c=surface(OW,OH),ctx=c.getContext('2d');
+  overviewHeader(ctx,d,monthName(group[0])+' — '+monthName(group[group.length-1]),'第 '+(i/4+1)+' / '+count+' 组');
+  for(let j=0;j<group.length;j++)overviewMonth(ctx,d,group[j],MARGIN+(j%2)*(CARD+GAP),HEAD+Math.floor(j/2)*RH,extras);
+  yield c;
+  for(const band of overviewNotes(extras)){
+   const notePage=surface(OW,OH),nc=notePage.getContext('2d');overviewHeader(nc,d,'备注续页');nc.drawImage(band,0,HEAD);band.width=band.height=1;yield notePage;
+  }
+ }
+}
 function blob(c,type,quality){return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('图片生成失败')),type,quality))}
 function save(b,name){const a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 // Minimal PDF writer, each landscape A4 page is a high-resolution calendar image.
@@ -97,7 +188,7 @@ async function pdf(d,months){const encoder=new TextEncoder(),parts=[],offsets=[0
   const bytes=new Uint8Array(await (await blob(c,'image/jpeg',.95)).arrayBuffer());
   const page=++objects,img=++objects,content=++objects;kids.push(page+' 0 R');
   object(page,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Resources << /XObject << /Im0 '+img+' 0 R >> >> /Contents '+content+' 0 R >>');
-  begin(img);append('<< /Type /XObject /Subtype /Image /Width '+W+' /Height '+H+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.byteLength+' >>\nstream\n');append(bytes);append('\nendstream');end();
+  begin(img);append('<< /Type /XObject /Subtype /Image /Width '+c.width+' /Height '+c.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.byteLength+' >>\nstream\n');append(bytes);append('\nendstream');end();
   const commands='q\n841.89 0 0 595.28 0 0 cm\n/Im0 Do\nQ\n';object(content,'<< /Length '+encoder.encode(commands).byteLength+' >>\nstream\n'+commands+'endstream');
   c.width=c.height=1;
  }
@@ -105,15 +196,47 @@ async function pdf(d,months){const encoder=new TextEncoder(),parts=[],offsets=[0
  const xref=pos;append('xref\n0 '+(objects+1)+'\n0000000000 65535 f \n');for(let i=1;i<=objects;i++)append(String(offsets[i]).padStart(10,'0')+' 00000 n \n');append('trailer\n<< /Size '+(objects+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
  return new Blob(parts,{type:'application/pdf'});
 }
-async function png(d,months,name){const limit=4;let group=[],part=0;
- async function flush(){if(!group.length)return;const c=document.createElement('canvas');c.width=W;c.height=group.length*H;const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw Error('图片过长，请使用PDF或单月导出');for(let i=0;i<group.length;i++){ctx.drawImage(group[i],0,i*H);group[i].width=group[i].height=1}const b=await blob(c,'image/png');save(b,name+(part?'_续'+(part+1):'')+'.png');part++;group=[];c.width=c.height=1;}
- for(const c of pages(d,months)){group.push(c);if(group.length===limit)await flush()}
- await flush();
+// A single PNG for the entire cycle. For tall reports, stream raster bands into
+// one standards-compliant PNG rather than allocating an enormous mobile canvas.
+const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0});
+function chunk(type,data){const b=new Uint8Array(data.length+12),v=new DataView(b.buffer);v.setUint32(0,data.length);for(let i=0;i<4;i++)b[i+4]=type.charCodeAt(i);b.set(data,8);let crc=0xffffffff;for(let i=4;i<data.length+8;i++)crc=crcTable[(crc^b[i])&255]^(crc>>>8);v.setUint32(data.length+8,(crc^0xffffffff)>>>0);return b}
+async function singlePng(bands,width,name){
+ // Stream one continuous zlib image with PNG scanline filters. Works on current mobile browsers.
+ if(typeof CompressionStream==='function'){
+  const compressor=new CompressionStream('deflate'),writer=compressor.writable.getWriter(),reader=compressor.readable.getReader(),parts=[];let height=0;
+  const reading=(async()=>{for(;;){const {value,done}=await reader.read();if(done)break;if(value.length)parts.push(chunk('IDAT',value))}})();
+  // Attach a rejection handler immediately so errors do not become unhandled.
+  reading.catch(()=>{});
+  try{
+   for(const c of bands){
+    if(c.width!==width)throw Error('图片宽度不一致');
+    const rgba=c.getContext('2d').getImageData(0,0,width,c.height).data;
+    // RGB + Sub filter: very compact on flat-color calendars.
+    const stride=width*3+1,raw=new Uint8Array(stride*c.height);
+    for(let y=0;y<c.height;y++){
+     let a=y*width*4,b=y*stride;raw[b++]=1;let pr=0,pg=0,pb=0;
+     for(let x=0;x<width;x++,a+=4){const r=rgba[a],g=rgba[a+1],bl=rgba[a+2];raw[b++]=r-pr;raw[b++]=g-pg;raw[b++]=bl-pb;pr=r;pg=g;pb=bl}
+    }
+    height+=c.height;c.width=c.height=1;await writer.write(raw);
+   }
+   await writer.close();await reading;
+  }catch(e){try{await writer.abort(e)}catch{};try{await reading}catch{};throw e}
+  const ihdr=new Uint8Array(13),v=new DataView(ihdr.buffer);v.setUint32(0,width);v.setUint32(4,height);ihdr[8]=8;ihdr[9]=2;
+  save(new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),...parts,chunk('IEND',new Uint8Array())],{type:'image/png'}),name+'.png');return;
+ }
+ // Older browsers: use a single ordinary canvas if its dimensions are safe.
+ const list=[];let height=0;
+ for(const c of bands){height+=c.height;if(height>8192||width*height>14000000)throw Error('当前浏览器不支持超长图片，请使用新版浏览器或PDF');list.push(c)}
+ const full=surface(width,height),ctx=full.getContext('2d');let y=0;
+ for(const c of list){ctx.drawImage(c,0,y);y+=c.height;c.width=c.height=1}
+ save(await blob(full,'image/png'),name+'.png');full.width=full.height=1;
 }
+function* singleMonthBands(d,m){const {canvas:c,extras}=monthPage(d,m);yield c;yield* notePages(d,m,extras)}
+async function png(d,months,name,single=false){return single?singlePng(singleMonthBands(d,months[0]),W,name):singlePng(overviewBands(d,months),OW,name)}
 async function run(data,kind){if(document.fonts&&document.fonts.ready)await document.fonts.ready;const d=makeContext(data),months=[];for(let m=first(d.cycle.start);m<=first(d.end);m=next(m)){months.push(m);if(months.length>121)throw Error('周期超过十年，请缩短导出范围')};const base=safe(d.cycle.name)+'_'+d.cycle.start+'_'+(d.cycle.end||'进行中');
- if(kind==='month'){if(!months.includes(data.month))throw Error('当前月份不在此周期内，请切换月份');return png(d,[data.month],base+'_'+data.month.slice(0,7))}
+ if(kind==='month'){if(!months.includes(data.month))throw Error('当前月份不在此周期内，请切换月份');return png(d,[data.month],base+'_'+data.month.slice(0,7),true)}
  if(kind==='pdf'){const b=await pdf(d,months);save(b,base+'_月历.pdf');return}
- return png(d,months,base+'_月历长图');
+ return png(d,months,base+'_月历总览');
 }
 window.CalendarExport={run};
 })();
