@@ -141,10 +141,11 @@ function drawMonth(ctx,d,m,y,h,extras){
   const [s,r]=rows[i],yy=y+82+i*42,cancel=isCancel(r),train=r.minutes>0,color=cancel?A.red:train?A.blue:A.muted;
   tile(ctx,DX+19,yy+4,9,24,color,null,4);
   text(ctx,Number(s.slice(5,7))+'/'+Number(s.slice(8)),DX+39,yy,24,A.ink,true);
+  text(ctx,wd(s),DX+112,yy+4,19,A.muted);
   const label=train?compactDuration(r.minutes):cancel?'取消':'备注';
   right(ctx,label,DX+DETAIL-20,yy,24,color,true);
   if(r.note?.trim()){
-   font(ctx,20);const left=DX+143,avail=DETAIL-143-135;
+   font(ctx,20);const left=DX+180,avail=DETAIL-180-135;
    const lines=wrap(ctx,r.note,avail,20);
    text(ctx,lines[0]+(lines.length>1?'…':''),left,yy+3,20,color);
    if(lines.length>1)extras.push({date:s,note:r.note});
@@ -244,7 +245,7 @@ async function singlePng(bands,width,name){
 function* singleMonthBands(d,m){const {canvas:c,extras}=monthPage(d,m);yield c;yield* notePages(d,m,extras)}
 async function png(d,months,name,single=false){return single?singlePng(singleMonthBands(d,months[0]),W,name):singlePng(overviewBands(d,months),OW,name)}
 async function run(data,kind){if(document.fonts&&document.fonts.ready)await document.fonts.ready;const d=makeContext(data),months=[];for(let m=first(d.cycle.start);m<=first(d.end);m=next(m)){months.push(m);if(months.length>121)throw Error('周期超过十年，请缩短导出范围')};const base=safe(d.cycle.name)+'_'+d.cycle.start+'_'+(d.cycle.end||'进行中');
- if(kind==='month'){if(!months.includes(data.month))throw Error('当前月份不在此周期内，请切换月份');return png(d,[data.month],base+'_'+data.month.slice(0,7),true)}
+ if(kind==='month'){if(!months.includes(data.month))throw Error('当前月份不在此周期内，请切换月份');return png(d,[data.month],base+'_'+data.month.slice(0,7))}
  if(kind==='pdf'){const b=await pdf(d,months);save(b,base+'_月历.pdf');return}
  return png(d,months,base+'_月历总览');
 }
