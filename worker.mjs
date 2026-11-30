@@ -1,0 +1,27 @@
+// Private single-owner training calendar. Access code is verified by SHA-256.
+const ACCESS_HASH='57d4c9564cefae98a74f4302e23cea3380df913eacb739d77cac86b05b64f481';
+const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}});
+async function authorized(req){
+ const h=req.headers.get('authorization')||'';if(!h.startsWith('Bearer ')||h.length>256)return false;
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(h.slice(7))))).map(b=>b.toString(16).padStart(2,'0')).join('');
+ let diff=0;for(let i=0;i<ACCESS_HASH.length;i++)diff|=hash.charCodeAt(i)^ACCESS_HASH.charCodeAt(i);return diff===0;
+}
+const date=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+function valid(v){return v&&v.version===1&&v.entries&&typeof v.entries==='object'&&!Array.isArray(v.entries)&&Object.entries(v.entries).every(([k,r])=>date(k)&&r&&Number.isInteger(r.minutes)&&r.minutes>=0&&r.minutes<=1440&&typeof r.note==='string'&&r.note.length<=5000)&&Array.isArray(v.cycles)&&v.cycles.length>0&&v.cycles.every(c=>c&&typeof c.id==='string'&&typeof c.name==='string'&&c.name.trim()&&c.name.length<=60&&((date(c.start)&&(!c.end||(date(c.end)&&c.end>=c.start)))||(c.start===''&&c.end==='')))&&new Set(v.cycles.map(c=>c.id)).size===v.cycles.length&&v.cycles.some(c=>c.id===v.active)}
+export default {async fetch(req,env){
+ const url=new URL(req.url);
+ if(url.pathname==='/api/health')return json({ok:true,storage:'D1'});
+ if(url.pathname!=='/api/state')return env.ASSETS.fetch(req);
+ if(!await authorized(req))return json({error:'访问码错误或未登录'},401);
+ try{
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS training_state (id INTEGER PRIMARY KEY CHECK (id=1), payload TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
+ if(req.method==='GET'){const row=await env.DB.prepare('SELECT payload, revision FROM training_state WHERE id=1').first();return json(row?{payload:JSON.parse(row.payload),revision:row.revision}:{payload:null,revision:0});}
+ if(req.method!=='PUT')return json({error:'Method not allowed'},405);
+ const raw=await req.text();if(raw.length>1000000)return json({error:'数据过大'},413);let body;try{body=JSON.parse(raw)}catch{return json({error:'无效请求'},400)}
+ if(!Number.isSafeInteger(body.revision)||body.revision<0||!valid(body.payload))return json({error:'无效训练数据'},400);
+ const payload=JSON.stringify(body.payload);
+ const result=body.revision===0?await env.DB.prepare('INSERT OR IGNORE INTO training_state(id,payload,revision) VALUES(1,?,1)').bind(payload).run():await env.DB.prepare('UPDATE training_state SET payload=?, revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1 AND revision=?').bind(payload,body.revision).run();
+ if(result.meta.changes!==1)return json({error:'数据版本冲突，请同步后重试'},409);
+ return json({ok:true,revision:body.revision+1});
+ }catch(e){console.error('D1 request failed',e.message);return json({error:'云端数据库暂不可用'},503)}
+}};

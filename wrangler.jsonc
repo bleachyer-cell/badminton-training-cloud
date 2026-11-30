@@ -1,0 +1,20 @@
+{
+  "name": "badminton-training-cloud",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "badminton-training-db",
+      "database_id": "6f515a29-f575-4dbb-ad43-ae4fbe6a9621"
+    }
+  ],
+  "workers_dev": true
+}
