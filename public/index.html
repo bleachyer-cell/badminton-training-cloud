@@ -26,7 +26,7 @@ button{border-radius:9px;border-color:#d6e2f1;padding:7px 12px;box-shadow:none;f
 <p class="footer">训练数据保存在 Cloudflare D1 云端数据库中。使用同一个个人访问码即可在不同设备查看和修改；请定期下载 JSON 备份。周期由你手动设置开始和结束；周期内的历史记录允许修正。恢复备份采用合并方式，保留已有同日期记录。</p>
 </div><div id="toast" class="toast hidden" role="status"></div>
 <dialog id="cycleDialog"><form id="cycleForm" class="dialogform"><h2 id="dialogTitle">新建训练周期</h2><div class="field"><label for="cycleName">周期名称</label><input id="cycleName" maxlength="60" required placeholder="例如：第1期体能训练"></div><div class="field" id="dialogStartField"><label for="dialogStart">开始日期</label><input type="date" id="dialogStart" required></div><div class="field" id="dialogEndField"><label for="dialogEnd">结束日期（可留空，之后手动结束）</label><input type="date" id="dialogEnd"></div><div id="dialogError" class="error hidden" role="alert"></div><div class="toolbar"><button type="button" id="closeDialog">取消</button><button class="primary" type="submit">保存</button></div></form></dialog>
-<script src="/calendar-export.js?v=5"></script>
+<script src="/calendar-export.js?v=6"></script>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id);

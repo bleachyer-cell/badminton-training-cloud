@@ -88,8 +88,46 @@ const A={ink:'#1d1d1f',muted:'#6e6e73',blue:'#176ac7',line:'#e3e5e8',blueFill:'#
 function surface(w,h,fill=BG){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw Error('浏览器不支持图片生成');rect(ctx,0,0,w,h,fill);return c}
 function actualRows(d,m){const e=step(next(m),-1);return Object.entries(d.entries).filter(([s,r])=>s>=m&&s<=e&&s>=d.cycle.start&&s<=d.end&&s<=d.today&&(r.minutes>0||r.note?.trim())).sort(([a],[b])=>a.localeCompare(b))}
 const isCancel=r=>!r.minutes&&/取消|停训/.test(r.note||'');
+
+// Restrained sports illustrations, drawn as vector paths; no external images.
+function shuttle(ctx,x,y,scale=1,angle=-0.5,color='#81a9cb',alpha=1){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(scale,scale);ctx.globalAlpha=alpha;
+ ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle=color;ctx.lineWidth=2.2;ctx.fillStyle='#ffffff';
+ ctx.beginPath();ctx.moveTo(-9,14);ctx.lineTo(-27,-35);ctx.quadraticCurveTo(0,-48,27,-35);ctx.lineTo(9,14);ctx.closePath();ctx.fill();ctx.stroke();
+ for(let i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(i*10,-38+(Math.abs(i)*1.2));ctx.lineTo(i*3.1,14);ctx.stroke()}
+ ctx.beginPath();ctx.moveTo(-21,-21);ctx.quadraticCurveTo(0,-29,21,-21);ctx.moveTo(-15,-4);ctx.quadraticCurveTo(0,-10,15,-4);ctx.stroke();
+ ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(-10,12,20,18,7);ctx.fill();ctx.restore();
+}
+function court(ctx,x,y,w,h,alpha=.65){
+ ctx.save();ctx.translate(x,y);ctx.globalAlpha=alpha;ctx.strokeStyle='#c3d9ed';ctx.lineWidth=2;
+ ctx.beginPath();ctx.moveTo(0,h);ctx.lineTo(w*.32,0);ctx.lineTo(w*.82,0);ctx.lineTo(w,h);ctx.closePath();
+ ctx.moveTo(w*.14,h*.58);ctx.lineTo(w*.92,h*.58);ctx.moveTo(w*.57,0);ctx.lineTo(w*.5,h);ctx.moveTo(w*.25,h*.25);ctx.lineTo(w*.86,h*.25);ctx.stroke();ctx.restore()
+}
+function racket(ctx,x,y,scale=1,angle=.45){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(scale,scale);
+ ctx.strokeStyle='#9bbad5';ctx.lineWidth=2.3;ctx.fillStyle='#edf5fc';
+ ctx.beginPath();ctx.ellipse(0,-24,23,30,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+ ctx.save();ctx.beginPath();ctx.ellipse(0,-24,21,28,0,0,Math.PI*2);ctx.clip();ctx.lineWidth=.8;ctx.strokeStyle='#bacfe2';
+ for(let i=-20;i<=20;i+=7){ctx.beginPath();ctx.moveTo(i,-55);ctx.lineTo(i,6);ctx.stroke()}
+ for(let i=-49;i<=4;i+=7){ctx.beginPath();ctx.moveTo(-23,i);ctx.lineTo(23,i);ctx.stroke()}ctx.restore();
+ ctx.beginPath();ctx.moveTo(0,6);ctx.lineTo(0,45);ctx.stroke();ctx.fillStyle='#8daec9';ctx.beginPath();ctx.roundRect(-4,35,8,22,3);ctx.fill();ctx.restore()
+}
+function monthTrend(ctx,d,y,h,months){
+ const rows=months.map(m=>({m,total:summary(d.entries,d.cycle.start>m?d.cycle.start:m,d.end<step(next(m),-1)?d.end:step(next(m),-1),d.today).minutes}));
+ const show=rows.slice(0,Math.max(0,Math.floor((h-100)/48)));if(!show.length)return;
+ const height=82+show.length*48;tile(ctx,SX,y,SIDE,height,A.white,A.line,16);
+ text(ctx,'月度训练',SX+22,y+19,27,A.ink,true);
+ const max=Math.max(1,...rows.map(r=>r.total));
+ for(let i=0;i<show.length;i++){const r=show[i],yy=y+67+i*48; text(ctx,r.m.slice(2,4)+'.'+r.m.slice(5,7),SX+22,yy,19,A.muted);right(ctx,compactDuration(r.total),SX+SIDE-22,yy,19,A.ink,true);
+  tile(ctx,SX+102,yy+4,SIDE-202,14,'#edf1f5',null,5);if(r.total)tile(ctx,SX+102,yy+4,Math.max(4,(SIDE-202)*r.total/max),14,'#70a6df',null,5);
+ }
+}
+
 function overviewHeader(ctx,d,range='',page=''){
- text(ctx,'羽毛球训练日历',MARGIN,23,52,A.ink,true);
+ tile(ctx,MARGIN,24,65,65,'#e3eef9',null,16);
+ shuttle(ctx,MARGIN+33,53,.74,-.52,'#397cac');
+ text(ctx,'羽毛球训练日历',MARGIN+84,23,52,A.ink,true);
+ court(ctx,980,18,335,112,.42);racket(ctx,1190,62,.83,.78);shuttle(ctx,1285,65,.72,-.7,'#9bbad5',.8);
  right(ctx,page||range,OW-MARGIN,30,23,A.muted);
  const meta=d.cycle.name+'  ·  '+d.cycle.start+' — '+(d.cycle.end||'进行中');
  const lines=wrap(ctx,meta,OW-2*MARGIN,25);
@@ -108,6 +146,10 @@ function sidebar(ctx,d,y,h,legendOnly=false){
  tile(ctx,SX,yy,SIDE,192,A.white,A.line,16);
  text(ctx,'图例',SX+22,yy+17,27,A.ink,true);
  [['训练',A.blueFill,A.blue],['取消 / 备注',A.redFill,A.red],['周期外',A.off,A.muted]].forEach(([label,fill,color],i)=>{tile(ctx,SX+22,yy+61+i*38,25,25,fill,null,6);text(ctx,label,SX+61,yy+60+i*38,22,color)});
+}
+function sidebarArt(ctx,y,h){
+ if(h<168)return;tile(ctx,SX,y,SIDE,h-10,'#edf4fa',null,16);
+ const mid=y+(h-10)/2;court(ctx,SX+37,mid-58,SIDE-74,Math.min(125,h-40),.9);racket(ctx,SX+155,mid-4,1.45,-.65);shuttle(ctx,SX+270,mid-22,1.1,.52,'#699bc6');
 }
 function rowHeight(d,m){return Math.max(608,85+actualRows(d,m).length*42+18)}
 function drawMonth(ctx,d,m,y,h,extras){
@@ -169,7 +211,7 @@ function* overviewBands(d,months){
  const extras=[],head=surface(OW,HEAD);overviewHeader(head.getContext('2d'),d,monthName(months[0])+' — '+monthName(months.at(-1)));yield head;
  for(let i=0;i<months.length;i++){
   const h=rowHeight(d,months[i]),c=surface(OW,h),ctx=c.getContext('2d');
-  drawMonth(ctx,d,months[i],0,h,extras);if(i===0)sidebar(ctx,d,0,h);yield c;
+  drawMonth(ctx,d,months[i],0,h,extras);if(i===0)sidebar(ctx,d,0,h);else if(i===1){monthTrend(ctx,d,0,h-12,months);const th=82+Math.min(months.length,Math.max(0,Math.floor((h-112)/48)))*48;sidebarArt(ctx,th+18,h-th-18)}else if(i===2)sidebarArt(ctx,0,Math.min(260,h));yield c;
  }
  yield* overviewNotes(extras);yield surface(OW,18);
 }
@@ -180,7 +222,7 @@ function* pages(d,months){
   while(i<months.length){const h=rowHeight(d,months[i]);if(group.length&&used+h>OH-25)break;group.push([months[i++],h]);used+=h}
   const extras=[],c=surface(OW,OH),ctx=c.getContext('2d');
   overviewHeader(ctx,d,monthName(group[0][0])+' — '+monthName(group.at(-1)[0]),'第 '+(++page)+' 页');
-  let y=HEAD;for(let j=0;j<group.length;j++){const [m,h]=group[j];drawMonth(ctx,d,m,y,h,extras);if(!j)sidebar(ctx,d,y,h);y+=h}
+  let y=HEAD;for(let j=0;j<group.length;j++){const [m,h]=group[j];drawMonth(ctx,d,m,y,h,extras);if(!j)sidebar(ctx,d,y,h);else if(j===1){monthTrend(ctx,d,y,h-12,months);const th=82+Math.min(months.length,Math.max(0,Math.floor((h-112)/48)))*48;sidebarArt(ctx,y+th+18,h-th-18)}else if(j===2)sidebarArt(ctx,y,Math.min(260,h));y+=h}
   yield c;
   for(const band of overviewNotes(extras)){const p=surface(OW,OH);overviewHeader(p.getContext('2d'),d,'完整备注','备注续页');p.getContext('2d').drawImage(band,0,HEAD);band.width=band.height=1;yield p}
  }
