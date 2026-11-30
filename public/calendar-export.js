@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const W=1600,H=1132, FONT='"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif';
-const colors={ink:'#16352a',muted:'#557168',green:'#166548',light:'#e9f5ed',line:'#cbdcd1',outside:'#f0f2f1',orange:'#a65b20',warm:'#fff0df',white:'#ffffff'};
+const colors={ink:'#172b46',muted:'#63758c',green:'#2766ca',light:'#e8efff',line:'#dce5f2',outside:'#f0f3f7',orange:'#a43d51',warm:'#fce5e8',white:'#ffffff'};
 const weekdays=['周日','周一','周二','周三','周四','周五','周六'];
 const parse=s=>new Date(s+'T12:00:00Z'), iso=d=>d.toISOString().slice(0,10), first=s=>s.slice(0,7)+'-01';
 const step=(s,n)=>{const d=parse(s);d.setUTCDate(d.getUTCDate()+n);return iso(d)};
@@ -29,7 +29,7 @@ function header(ctx,d,m,title,sub){
  for(const [i,line] of lines.entries())text(ctx,line,54,141+i*26,21,colors.muted);
  text(ctx,sub,54,204,26,colors.green,true);
 }
-function footer(ctx,s){rect(ctx,54,1070,1492,1,'#dde6e0');text(ctx,s,54,1084,18,colors.muted);right(ctx,'BADMINTON  /  TRAINING LOG',1546,1084,18,colors.muted)}
+function footer(ctx,s){rect(ctx,54,1070,1492,1,'#dce5f2');text(ctx,s,54,1084,18,colors.muted);right(ctx,'BADMINTON  /  TRAINING LOG',1546,1084,18,colors.muted)}
 function tile(ctx,x,y,w,h,fill,stroke,radius=12){
  ctx.beginPath();ctx.roundRect(x+.75,y+.75,w-1.5,h-1.5,radius);ctx.fillStyle=fill;ctx.fill();
  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke()}
@@ -38,20 +38,20 @@ function compactDuration(m){const h=Math.floor(m/60),min=m%60;return h?(h+'h'+(m
 function monthPage(d,m){
  const c=canvas(),ctx=c.getContext('2d'),limit=step(next(m),-1),total=summary(d.entries,d.cycle.start>m?d.cycle.start:m,d.end<limit?d.end:limit,d.today);
  header(ctx,d,m,monthName(m),'本月  '+duration(total.minutes)+'  /  '+total.days+' 个训练日');
- const legend=[['训练','#e6f3e9',112],['取消 / 备注','#fff0df',180],['周期外','#eef1ef',112]];
+ const legend=[['训练','#e2f3d8',112],['取消 / 备注','#fce5e8',180],['周期外','#eef2f7',112]];
  let lx=1546-legend.reduce((n,[,,w])=>n+w,0);
- for(const [label,color,w] of legend){tile(ctx,lx,210,19,19,color,'#dce5df',4);text(ctx,label,lx+27,208,19,colors.muted);lx+=w}
+ for(const [label,color,w] of legend){tile(ctx,lx,210,19,19,color,'#d7e2f0',4);text(ctx,label,lx+27,208,19,colors.muted);lx+=w}
  const x0=54,y0=281,gap=9,cw=(1492-gap*6)/7,offset=(parse(m).getUTCDay()+6)%7,n=Number(limit.slice(8)),rows=Math.ceil((offset+n)/7),ch=(766-gap*(rows-1))/rows;
- for(let j=0;j<7;j++){font(ctx,22,true);ctx.textAlign='center';ctx.fillStyle=j>=5?'#86978e':colors.muted;ctx.fillText(weekdays[(j+1)%7],x0+j*(cw+gap)+cw/2,248);ctx.textAlign='left'}
+ for(let j=0;j<7;j++){font(ctx,22,true);ctx.textAlign='center';ctx.fillStyle=j>=5?'#7c8da4':colors.muted;ctx.fillText(weekdays[(j+1)%7],x0+j*(cw+gap)+cw/2,248);ctx.textAlign='left'}
  const extras=[];
  for(let i=0;i<rows*7;i++){
   const x=x0+(i%7)*(cw+gap),y=y0+Math.floor(i/7)*(ch+gap),s=step(m,i-offset);
   if(s<m||s>limit)continue;
   const inside=s>=d.cycle.start&&s<=d.end&&s<=d.today,r=inside?d.entries[s]:null,train=r&&r.minutes>0,note=r&&r.note&&r.note.trim(),cancel=note&&!train&&/取消|停训/.test(r.note);
-  const fill=!inside?'#eef1ef':train?'#e6f3e9':note?'#fff0df':'#fafcfb';
-  const border=!inside?'#e6eae7':train?'#c0dfca':note?'#f0d6b7':'#e1e9e3';
+  const fill=!inside?'#eef2f7':train?'#e2f3d8':note?'#fce5e8':'#f8fafd';
+  const border=!inside?'#e4e9f1':train?'#cfe6c5':note?'#efd0d5':'#e2e8f1';
   tile(ctx,x,y,cw,ch,fill,border);
-  text(ctx,Number(s.slice(8)),x+14,y+10,26,inside?colors.ink:'#a7b2ab',true);
+  text(ctx,Number(s.slice(8)),x+14,y+10,26,inside?colors.ink:'#a1acbc',true);
   if(!inside)continue;
   if(train)text(ctx,compactDuration(r.minutes),x+14,y+43,36,colors.green,true);
   else if(cancel)text(ctx,'取消',x+14,y+45,28,colors.orange,true);
@@ -59,7 +59,7 @@ function monthPage(d,m){
    const top=(train||cancel)?85:43, size=19, lh=23, max=Math.max(1,Math.floor((ch-top-6)/lh));
    const lines=wrap(ctx,r.note,cw-28,size),overflow=lines.length>max;
    const show=overflow?lines.slice(0,Math.max(0,max-1)).concat(['备注见续页']):lines;
-   for(let j=0;j<show.length;j++)text(ctx,show[j],x+14,y+top+j*lh,size,train?'#3d6350':colors.orange);
+   for(let j=0;j<show.length;j++)text(ctx,show[j],x+14,y+top+j*lh,size,train?'#316344':colors.orange);
    if(overflow)extras.push({date:s,note:r.note});
   }
  }
@@ -83,52 +83,49 @@ function* notePages(d,m,extras){
  if(c)yield c;
 }
 // Compact two-column overview; identical month cards regardless of cycle length.
-const OW=2400,OH=1698,HEAD=248,RH=704,MARGIN=54,GAP=28,CARD=(OW-2*MARGIN-GAP)/2,BG='#f5f8f6';
+const OW=2400,OH=1698,HEAD=182,RH=735,MARGIN=36,GAP=22,CARD=(OW-2*MARGIN-GAP)/2,BG='#f5f7fc';
 function surface(w,h,fill=BG){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{alpha:false});if(!ctx)throw Error('浏览器不支持图片生成');rect(ctx,0,0,w,h,fill);return c}
 function overviewHeader(ctx,d,range='',page=''){
- rect(ctx,0,0,OW,10,colors.green);
- text(ctx,'BADMINTON  /  TRAINING LOG',54,29,23,colors.green,true);
- text(ctx,'羽毛球训练周期月历总览',54,65,56,colors.ink,true);
- const meta=d.cycle.name+'  ·  '+d.cycle.start+' — '+(d.cycle.end||'进行中（截至 '+d.today+'）');
- const metaLines=wrap(ctx,meta,OW-108,24);
- metaLines.slice(0,2).forEach((line,i)=>text(ctx,line,54,135+i*29,24,colors.muted));
- right(ctx,range,OW-54,38,24,colors.muted,true);
- right(ctx,page,OW-54,78,21,colors.muted);
+ tile(ctx,36,20,OW-72,82,'#e3edff',null,18);
+ text(ctx,'羽毛球训练日历',58,36,46,colors.ink,true);
+ right(ctx,range,OW-58,37,25,colors.muted,true);
+ if(page)right(ctx,page,OW-58,68,19,colors.muted);
  const cancels=Object.entries(d.entries).filter(([s,r])=>s>=d.cycle.start&&s<=d.end&&s<=d.today&&!r.minutes&&/取消|停训/.test(r.note||'')).length;
- const stats=[['累计训练',duration(d.total.minutes)],['训练天数',d.total.days+'天'],['取消',cancels+'次']];
- let x=54;
- for(const [label,value] of stats){text(ctx,label,x,207,23,colors.muted);font(ctx,23);const w=ctx.measureText(label).width;text(ctx,value,x+w+15,197,32,colors.green,true);font(ctx,32,true);x+=w+15+ctx.measureText(value).width+70;}
- const legends=[['已训练','#e6f3e9',153],['取消 / 备注','#fff0df',225],['周期外','#eef1ef',146]];
- x=OW-54-legends.reduce((n,l)=>n+l[2],0);
- for(const [label,fill,width] of legends){tile(ctx,x,207,23,23,fill,'#d5e3d9',5);text(ctx,label,x+33,205,23,colors.muted);x+=width}
+ const meta=d.cycle.name+'  ·  '+d.cycle.start+' — '+(d.cycle.end||'进行中');
+ tile(ctx,36,110,OW-72,58,'#ffffff','#dce5f2',13);
+ let mx=58;const metaw=1110;const metaLines=wrap(ctx,meta,metaw,22);
+ text(ctx,metaLines[0]+(metaLines.length>1?'…':''),mx,129,22,colors.muted);
+ const stats=[['累计',compactDuration(d.total.minutes)],['训练日',d.total.days+'天'],['取消',cancels+'次']];
+ let x=1220;
+ for(const [label,value] of stats){text(ctx,label,x,132,21,colors.muted);font(ctx,21);const w=ctx.measureText(label).width;text(ctx,value,x+w+13,123,30,colors.ink,true);font(ctx,30,true);x+=w+13+ctx.measureText(value).width+50;}
 }
 function overviewMonth(ctx,d,m,x,y,extras){
- const w=CARD,h=RH-18,limit=step(next(m),-1),offset=(parse(m).getUTCDay()+6)%7,n=Number(limit.slice(8));
- tile(ctx,x,y,w,h,'#ffffff','#d9e5dc',20);
- tile(ctx,x+15,y+15,w-30,65,'#e8f3eb',null,12);
- text(ctx,monthName(m),x+35,y+29,33,colors.green,true);
+ const w=CARD,h=RH-10,limit=step(next(m),-1),offset=(parse(m).getUTCDay()+6)%7,n=Number(limit.slice(8));
+ tile(ctx,x,y,w,h,'#ffffff','#d9e4f2',20);
+ tile(ctx,x+15,y+15,w-30,58,'#e3edff',null,12);
+ text(ctx,monthName(m),x+35,y+26,33,colors.green,true);
  const total=summary(d.entries,d.cycle.start>m?d.cycle.start:m,d.end<limit?d.end:limit,d.today);
- right(ctx,compactDuration(total.minutes)+'  /  '+total.days+'天',x+w-35,y+35,24,colors.green,true);
- const pad=18,space=5,cw=(w-2*pad-space*6)/7,gridY=y+120,ch=88;
- for(let j=0;j<7;j++){font(ctx,21,true);ctx.fillStyle=j>=5?'#74867b':colors.muted;ctx.textAlign='center';ctx.fillText(weekdays[(j+1)%7],x+pad+j*(cw+space)+cw/2,y+91);ctx.textAlign='left'}
+ right(ctx,compactDuration(total.minutes)+'  /  '+total.days+'天',x+w-35,y+31,24,colors.green,true);
+ const pad=18,space=5,cw=(w-2*pad-space*6)/7,gridY=y+108,ch=97;
+ for(let j=0;j<7;j++){font(ctx,21,true);ctx.fillStyle=j>=5?'#6e819a':colors.muted;ctx.textAlign='center';ctx.fillText(weekdays[(j+1)%7],x+pad+j*(cw+space)+cw/2,y+85);ctx.textAlign='left'}
  for(let i=0;i<42;i++){
   const s=step(m,i-offset);if(s<m||s>limit)continue;
   const bx=x+pad+(i%7)*(cw+space),by=gridY+Math.floor(i/7)*(ch+space),inside=s>=d.cycle.start&&s<=d.end&&s<=d.today;
   const r=inside?d.entries[s]:null,train=r&&r.minutes>0,note=r&&r.note&&r.note.trim(),cancel=note&&!train&&/取消|停训/.test(r.note);
-  const fill=!inside?'#eef1ef':train?'#e6f3e9':note?'#fff0df':'#fafcfb';
-  const stroke=!inside?'#e6eae7':train?'#c9e3d1':note?'#f1d7b8':'#e2eae5';
+  const fill=!inside?'#eef2f7':train?'#e2f3d8':note?'#fce5e8':'#f8fafd';
+  const stroke=!inside?'#e4e9f1':train?'#cfe6c5':note?'#efd0d5':'#e2e8f1';
   tile(ctx,bx,by,cw,ch,fill,stroke,8);
-  text(ctx,Number(s.slice(8)),bx+9,by+8,24,inside?colors.ink:'#a7b2ab',true);
+  text(ctx,Number(s.slice(8)),bx+9,by+8,24,inside?colors.ink:'#a1acbc',true);
   if(!inside)continue;
   if(train||cancel){
    const label=train?compactDuration(r.minutes):'取消';
    let fs=25;font(ctx,fs,true);while(ctx.measureText(label).width>cw-48&&fs>15)font(ctx,--fs,true);
-   right(ctx,label,bx+cw-9,by+9,fs,train?colors.green:colors.orange,true);
+   right(ctx,label,bx+cw-9,by+9,fs,train?'#28623e':colors.orange,true);
   }
   if(note){
    const lines=wrap(ctx,r.note,cw-18,17),overflow=lines.length>2;
    const show=overflow?[lines[0],'备注见下方']:lines;
-   show.forEach((line,j)=>text(ctx,line,bx+9,by+41+j*20,17,train?'#3d6350':colors.orange));
+   show.forEach((line,j)=>text(ctx,line,bx+9,by+41+j*20,17,train?'#316344':colors.orange));
    if(overflow)extras.push({date:s,note:r.note});
   }
  }
@@ -154,13 +151,14 @@ function* overviewNotes(extras){
  }
  const trimmed=surface(OW,Math.min(maxH,y+16));trimmed.getContext('2d').drawImage(c,0,0);c.width=c.height=1;yield trimmed;
 }
+function overviewLegend(ctx,y){let x=42;for(const [label,color,w] of [['训练','#e2f3d8',146],['取消 / 备注','#fce5e8',212],['周期外','#eef2f7',150]]){tile(ctx,x,y+9,22,22,color,'#dce5f2',5);text(ctx,label,x+30,y+8,21,colors.muted);x+=w}right(ctx,'BADMINTON  /  TRAINING LOG',OW-42,y+8,20,colors.muted)}
 function* overviewBands(d,months){
  const extras=[],headerCanvas=surface(OW,HEAD);
  overviewHeader(headerCanvas.getContext('2d'),d,monthName(months[0])+' — '+monthName(months[months.length-1]));
  yield headerCanvas;
  yield* overviewRows(d,months,extras);
  yield* overviewNotes(extras);
- yield surface(OW,28);
+ const foot=surface(OW,48);overviewLegend(foot.getContext('2d'),0);yield foot;
 }
 function* pages(d,months){
  const count=Math.ceil(months.length/4);
@@ -168,7 +166,7 @@ function* pages(d,months){
   const group=months.slice(i,i+4),extras=[],c=surface(OW,OH),ctx=c.getContext('2d');
   overviewHeader(ctx,d,monthName(group[0])+' — '+monthName(group[group.length-1]),'第 '+(i/4+1)+' / '+count+' 组');
   for(let j=0;j<group.length;j++)overviewMonth(ctx,d,group[j],MARGIN+(j%2)*(CARD+GAP),HEAD+Math.floor(j/2)*RH,extras);
-  yield c;
+  overviewLegend(ctx,OH-42);yield c;
   for(const band of overviewNotes(extras)){
    const notePage=surface(OW,OH),nc=notePage.getContext('2d');overviewHeader(nc,d,'备注续页');nc.drawImage(band,0,HEAD);band.width=band.height=1;yield notePage;
   }
