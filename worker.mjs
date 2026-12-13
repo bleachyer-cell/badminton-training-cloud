@@ -35,8 +35,9 @@ async function b18State(req,env){
 
 
 const DRAW_SOURCES=[
- ['上海福彩','https://www.swlc.net.cn/lottery/kl8.html?limit=50&view=previous'],
- ['广西福彩','https://www.gxcaipiao.com.cn/notice/list/kl8/1.html']
+ ['中国福彩网','https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=kl8&dayStart=&dayEnd=&pageNo=1&pageSize=50','cwl'],
+ ['上海福彩','https://www.swlc.net.cn/lottery/kl8.html?limit=50&view=previous','html'],
+ ['广西福彩','https://www.gxcaipiao.com.cn/notice/list/kl8/1.html','html']
 ];
 function drawText(v){return v.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;|&#xA0;/gi,' ').replace(/\s+/g,' ').trim();}
 function parseDrawTable(html,source){
@@ -57,36 +58,59 @@ function parseDrawTable(html,source){
  if(!rows.size)throw Error('No valid rows');
  return [...rows.values()].sort((a,b)=>a.issue-b.issue);
 }
+
+function parseNational(j){
+ if(!j||j.state!==0||!Array.isArray(j.result)||!j.result.length)throw Error('Invalid national response');
+ const rows=new Map(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+ for(const x of j.result){
+  if(!x||typeof x.code!=='string'||!/^20\d{5}$/.test(x.code)||typeof x.date!=='string'||typeof x.red!=='string')throw Error('Invalid national row');
+  if(x.name!==undefined&&!['kl8','快乐8','快乐八'].includes(x.name))throw Error('Wrong game');
+  const dm=x.date.match(/^(\d{4}-\d{2}-\d{2})(?:\s*[(（][^）)]*[）)])?$/),parts=x.red.split(',').map(v=>v.trim());
+  const id=Number(x.code),date=dm?.[1],nums=parts.map(Number);
+  if(!date||date>today||date.slice(0,4)!==x.code.slice(0,4)||!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||id%1000<1||id%1000>366||parts.length!==20||parts.some(v=>!/^\d{1,2}$/.test(v))||new Set(nums).size!==20||nums.some(n=>n<1||n>80)||rows.has(id))throw Error('Invalid or duplicate national draw');
+  rows.set(id,{issue:id,date,nums:nums.sort((a,b)=>a-b),source:'中国福彩网'});
+ }
+ return [...rows.values()].sort((a,b)=>a.issue-b.issue);
+}
 async function drawFetch(url,kind,name){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  try{
-  const res=await fetch(url,{headers:{Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'},signal:controller.signal,redirect:'error',cf:{cacheTtl:15,cacheEverything:true}});
+  const headers={Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'};
+  if(kind==='cwl')headers.Referer='https://www.cwl.gov.cn/html5/ygkj/wqkjgg/kl8/';
+  const res=await fetch(url,{headers,signal:controller.signal,redirect:'error',cf:{cacheTtl:15,cacheEverything:true}});
   if(!res.ok)throw Error('HTTP '+res.status);
-  if(kind==='html')return parseDrawTable(await res.text(),name);
-  const j=await res.json(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
-  if(j.lottery_type!=='kl8'||!Array.isArray(j.draws))throw Error('Invalid mirror');
-  const out=j.draws.map(x=>({issue:Number(x.issue),date:x.date,nums:x.numbers?.nums,source:'GitHub镜像'})).filter(x=>Number.isSafeInteger(x.issue)&&x.issue>=2020001&&x.issue<=2099366&&x.issue%1000>=1&&x.issue%1000<=366&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=today&&x.date.slice(0,4)===String(x.issue).slice(0,4)&&Array.isArray(x.nums)&&x.nums.length===20&&new Set(x.nums).size===20&&x.nums.every(n=>Number.isInteger(n)&&n>=1&&n<=80)).map(x=>({...x,nums:x.nums.slice().sort((a,b)=>a-b)}));
-  if(!out.length)throw Error('Empty mirror');return out;
+  return kind==='html'?parseDrawTable(await res.text(),name):parseNational(await res.json());
  }finally{clearTimeout(timer);}
 }
-// Strict two-official-source gate; the mirror is diagnostic only.
-function verifyDrawPair(all,checkedAt){
- const names=['上海福彩','广西福彩'];
- const sources=all.map((result,i)=>({name:names[i],latest:result.status==='fulfilled'&&result.value.length?Math.max(...result.value.map(x=>x.issue)):null}));
- const conflicts=[],draws=[];
- if(all.length!==2||all.some(r=>r.status!=='fulfilled'))return {verification:'dual-official-v1',draws,sources,conflicts,checkedAt};
- const left=new Map(all[0].value.map(r=>[r.issue,r])),right=new Map(all[1].value.map(r=>[r.issue,r]));
- for(const [id,a] of left){
-  const b=right.get(id);if(!b)continue;
-  if(a.date!==b.date||a.nums.join(',')!==b.nums.join(',')){conflicts.push(id);continue;}
-  draws.push({issue:id,date:a.date,nums:a.nums,source:'上海福彩 + 广西福彩',verifiedBy:names.slice(),verifiedAt:checkedAt});
+function verifyDrawConsensus(all,checkedAt){
+ const names=DRAW_SOURCES.map(x=>x[0]),groups=new Map(),conflicts=[],draws=[];
+ const sources=names.map((name,i)=>({name,latest:all[i]?.status==='fulfilled'&&all[i].value.length?Math.max(...all[i].value.map(x=>x.issue)):null}));
+ for(let i=0;i<names.length;i++){
+  if(all[i]?.status!=='fulfilled')continue;
+  const seen=new Map();
+  for(const row of all[i].value){
+   const key=row.date+'|'+row.nums.join(',');
+   if(seen.has(row.issue)&&seen.get(row.issue)!==key){conflicts.push(row.issue);continue;}
+   if(seen.has(row.issue))continue;
+   seen.set(row.issue,key);
+   if(!groups.has(row.issue))groups.set(row.issue,new Map());
+   const g=groups.get(row.issue);
+   if(!g.has(key))g.set(key,{row,voters:[]});
+   g.get(key).voters.push(names[i]);
+  }
  }
- return {verification:'dual-official-v1',draws:draws.sort((a,b)=>a.issue-b.issue),sources,conflicts:conflicts.sort((a,b)=>a-b),checkedAt};
+ for(const [issue,g] of groups){
+  if(g.size!==1){conflicts.push(issue);continue;}
+  const {row,voters}=[...g.values()][0];
+  if(voters.length<2||conflicts.includes(issue))continue;
+  draws.push({issue,date:row.date,nums:row.nums,source:voters.join(' + '),verifiedBy:voters,verifiedAt:checkedAt});
+ }
+ return {verification:'multi-official-v1',draws:draws.sort((a,b)=>a.issue-b.issue),sources,conflicts:[...new Set(conflicts)].sort((a,b)=>a-b),checkedAt};
 }
 async function b18Draws(req){
  if(req.method!=='GET')return json({error:'Method not allowed'},405);
- const all=await Promise.allSettled(DRAW_SOURCES.map(([name,url])=>drawFetch(url,'html',name)));
- return json(verifyDrawPair(all,new Date().toISOString()));
+ const all=await Promise.allSettled(DRAW_SOURCES.map(([name,url,kind])=>drawFetch(url,kind,name)));
+ return json(verifyDrawConsensus(all,new Date().toISOString()));
 }
 
 export default {async fetch(req,env){
