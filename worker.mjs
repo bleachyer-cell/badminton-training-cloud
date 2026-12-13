@@ -110,6 +110,28 @@ async function officialRequest(url,headers,signal){
  }
  throw drawError('REDIRECT_LIMIT');
 }
+
+async function fetchHebeiDetail(body,url,signal,name){
+ // Discover the current official announcement from the overview; never pin an issue or infer its date.
+ const clean=body.replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<!--[\s\S]*?-->/g,' ');
+ const overview=drawText(clean).match(/快乐\s*8\s*第\s*(20\d{5})\s*期\s*每日开奖\s*((?:\d{1,2}[\s,，]+){19}\d{1,2})(?!\d)\s*开奖详情/);
+ if(!overview) return parseHebeiDraw(body,name);
+ const nums=overview[2].split(/[\s,，]+/).map(Number).sort((a,b)=>a-b);
+ if(nums.length!==20||new Set(nums).size!==20||nums.some(n=>n<1||n>80))throw Error('Invalid overview');
+ const urls=new Set();
+ for(const m of clean.matchAll(/\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)){
+  let target;try{target=new URL(m[1]||m[2]||m[3],url);}catch{continue;}
+  if(target.origin===new URL(url).origin&&/^\/kjgg\/kl8\/\d+\.html$/.test(target.pathname))urls.add(target.origin+target.pathname);
+ }
+ if(urls.size!==1)throw Error('No unique current announcement');
+ const response=await officialRequest([...urls][0],{Accept:'text/html,application/xhtml+xml'},signal);
+ if(!response.ok)throw drawError('PAGE_HTTP_'+response.status);
+ let html;try{html=await response.text();}catch{throw drawError(signal.aborted?'TIMEOUT':'BODY_READ');}
+ const rows=parseHebeiDraw(html,name);
+ if(rows.length!==1||rows[0].issue!==Number(overview[1])||rows[0].nums.join(',')!==nums.join(','))throw Error('Source conflict');
+ return rows;
+}
+
 async function drawFetch(url,kind,name){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9500);
  try{
@@ -117,7 +139,7 @@ async function drawFetch(url,kind,name){
   const res=await officialRequest(url,{Accept:'text/html,application/xhtml+xml'},controller.signal);
   if(!res.ok)throw drawError('HTTP_'+res.status);
   let body;try{body=await res.text();}catch(e){throw drawError(controller.signal.aborted?'TIMEOUT':'BODY_READ');}
-  try{return kind==='hebei-html'?parseHebeiDraw(body,name):parseDrawTable(body,name);}catch(e){throw drawError(e.message==='Source conflict'?'SOURCE_CONFLICT':'HTML_NO_VALID_ROWS');}
+  try{return kind==='hebei-html'?await fetchHebeiDetail(body,url,controller.signal,name):parseDrawTable(body,name);}catch(e){throw drawError(e.drawCode||(e.message==='Source conflict'?'SOURCE_CONFLICT':'HTML_NO_VALID_ROWS'));}
  }catch(e){throw drawError(controller.signal.aborted?'TIMEOUT':e.drawCode||'UNKNOWN');}
  finally{clearTimeout(timer);}
 }
