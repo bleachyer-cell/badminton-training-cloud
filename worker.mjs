@@ -35,7 +35,6 @@ async function b18State(req,env){
 
 
 const DRAW_SOURCES=[
- ['中国福彩网','https://www.cwl.gov.cn/html5/ygkj/wqkjgg/kl8/','html'],
  ['上海福彩','https://www.swlc.net.cn/lottery/kl8.html?limit=50&view=previous','html'],
  ['广西福彩','https://www.gxcaipiao.com.cn/notice/list/kl8/1.html','html'],
  ['河北福彩','https://www.yzfcw.com/game/kl8Announce','hebei-html']
@@ -131,7 +130,7 @@ function verifyDrawConsensus(all,checkedAt){
   if(voters.length<2||conflicts.includes(issue))continue;
   draws.push({issue,date:row.date,nums:row.nums,source:voters.join(' + '),verifiedBy:voters,verifiedAt:checkedAt});
  }
- return {verification:'multi-official-v1',draws:draws.sort((a,b)=>a.issue-b.issue),sources,conflicts:[...new Set(conflicts)].sort((a,b)=>a-b),checkedAt};
+ return {verification:'regional-official-v1',draws:draws.sort((a,b)=>a.issue-b.issue),sources,conflicts:[...new Set(conflicts)].sort((a,b)=>a-b),checkedAt};
 }
 async function b18Draws(req){
  if(req.method!=='GET')return json({error:'Method not allowed'},405);
