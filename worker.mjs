@@ -60,7 +60,7 @@ function parseDrawTable(html,source){
 async function drawFetch(url,kind,name){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  try{
-  const res=await fetch(url,{headers:{Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'},signal:controller.signal,cf:{cacheTtl:30,cacheEverything:true}});
+  const res=await fetch(url,{headers:{Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'},signal:controller.signal,redirect:'error',cf:{cacheTtl:15,cacheEverything:true}});
   if(!res.ok)throw Error('HTTP '+res.status);
   if(kind==='html')return parseDrawTable(await res.text(),name);
   const j=await res.json(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
@@ -69,27 +69,24 @@ async function drawFetch(url,kind,name){
   if(!out.length)throw Error('Empty mirror');return out;
  }finally{clearTimeout(timer);}
 }
+// Strict two-official-source gate; the mirror is diagnostic only.
+function verifyDrawPair(all,checkedAt){
+ const names=['上海福彩','广西福彩'];
+ const sources=all.map((result,i)=>({name:names[i],latest:result.status==='fulfilled'&&result.value.length?Math.max(...result.value.map(x=>x.issue)):null}));
+ const conflicts=[],draws=[];
+ if(all.length!==2||all.some(r=>r.status!=='fulfilled'))return {verification:'dual-official-v1',draws,sources,conflicts,checkedAt};
+ const left=new Map(all[0].value.map(r=>[r.issue,r])),right=new Map(all[1].value.map(r=>[r.issue,r]));
+ for(const [id,a] of left){
+  const b=right.get(id);if(!b)continue;
+  if(a.date!==b.date||a.nums.join(',')!==b.nums.join(',')){conflicts.push(id);continue;}
+  draws.push({issue:id,date:a.date,nums:a.nums,source:'上海福彩 + 广西福彩',verifiedBy:names.slice(),verifiedAt:checkedAt});
+ }
+ return {verification:'dual-official-v1',draws:draws.sort((a,b)=>a.issue-b.issue),sources,conflicts:conflicts.sort((a,b)=>a-b),checkedAt};
+}
 async function b18Draws(req){
  if(req.method!=='GET')return json({error:'Method not allowed'},405);
- const sources=[...DRAW_SOURCES.map(([name,url])=>({name,url,kind:'html'})),{name:'GitHub镜像',url:'https://raw.githubusercontent.com/wenjinliuu/lottery-data-repo/main/public_data/v2/draws/kl8.json',kind:'json'}];
- const all=await Promise.allSettled(sources.map(x=>drawFetch(x.url,x.kind,x.name)));
- const official=new Map(),mirror=new Map(),conflicts=new Set(),status=[];
- for(let i=0;i<all.length;i++){
-  const result=all[i];status.push({name:sources[i].name,latest:result.status==='fulfilled'?Math.max(...result.value.map(x=>x.issue)):null});
-  if(result.status!=='fulfilled')continue;
-  const target=i<2?official:mirror;
-  for(const row of result.value){
-   const prev=target.get(row.issue);
-   if(prev&&(prev.date!==row.date||prev.nums.join(',')!==row.nums.join(','))){conflicts.add(row.issue);continue;}
-   if(prev){if(!prev.source.includes(row.source))prev.source+=' + '+row.source;}
-   else target.set(row.issue,row);
-  }
- }
- for(const [issue,row] of official){const m=mirror.get(issue);if(m&&(m.date!==row.date||m.nums.join(',')!==row.nums.join(',')))conflicts.add(issue);}
- const merged=new Map([...mirror,...official]);for(const id of conflicts)merged.delete(id);
- const draws=[...merged.values()].sort((a,b)=>a.issue-b.issue);
- if(!draws.length)return json({error:'公开开奖源暂不可用',sources:status,conflicts:[...conflicts]},503);
- return json({draws,sources:status,conflicts:[...conflicts],checkedAt:new Date().toISOString()});
+ const all=await Promise.allSettled(DRAW_SOURCES.map(([name,url])=>drawFetch(url,'html',name)));
+ return json(verifyDrawPair(all,new Date().toISOString()));
 }
 
 export default {async fetch(req,env){
