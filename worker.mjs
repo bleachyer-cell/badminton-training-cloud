@@ -33,8 +33,68 @@ async function b18State(req,env){
  return json({revision:rev+1});
 }
 
+
+const DRAW_SOURCES=[
+ ['上海福彩','https://www.swlc.net.cn/lottery/kl8.html?limit=50&view=previous'],
+ ['广西福彩','https://www.gxcaipiao.com.cn/notice/list/kl8/1.html']
+];
+function drawText(v){return v.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;|&#xA0;/gi,' ').replace(/\s+/g,' ').trim();}
+function parseDrawTable(html,source){
+ const rows=new Map(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+ for(const match of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)){
+  const cells=[...match[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td\s*>/gi)].map(m=>drawText(m[1]));
+  for(let i=0;i+2<cells.length;i++){
+   const code=cells[i].match(/^(20\d{5})(?:期)?$/),dateMatch=cells[i+1].match(/^(\d{4}-\d{2}-\d{2})(?:\s*[(（][^）)]*[）)])?$/);
+   if(!code||!dateMatch)continue;
+   const issue=+code[1],date=dateMatch[1],raw=cells[i+2];
+   const compact=raw.replace(/\s/g,''),nums=/^\d{40}$/.test(compact)?compact.match(/../g).map(Number):raw.split(/[\s,，]+/).filter(Boolean).map(Number);
+   if(issue%1000<1||issue%1000>366||date.slice(0,4)!==code[1].slice(0,4)||date>today||!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||nums.length!==20||new Set(nums).size!==20||nums.some(n=>!Number.isInteger(n)||n<1||n>80))continue;
+   nums.sort((a,b)=>a-b);const item={issue,date,nums,source};
+   if(rows.has(issue)&&JSON.stringify(rows.get(issue).nums)!==JSON.stringify(nums))throw Error('Source conflict');
+   rows.set(issue,item);break;
+  }
+ }
+ if(!rows.size)throw Error('No valid rows');
+ return [...rows.values()].sort((a,b)=>a.issue-b.issue);
+}
+async function drawFetch(url,kind,name){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  const res=await fetch(url,{headers:{Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'},signal:controller.signal,cf:{cacheTtl:30,cacheEverything:true}});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  if(kind==='html')return parseDrawTable(await res.text(),name);
+  const j=await res.json(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  if(j.lottery_type!=='kl8'||!Array.isArray(j.draws))throw Error('Invalid mirror');
+  const out=j.draws.map(x=>({issue:Number(x.issue),date:x.date,nums:x.numbers?.nums,source:'GitHub镜像'})).filter(x=>Number.isSafeInteger(x.issue)&&x.issue>=2020001&&x.issue<=2099366&&x.issue%1000>=1&&x.issue%1000<=366&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&x.date<=today&&x.date.slice(0,4)===String(x.issue).slice(0,4)&&Array.isArray(x.nums)&&x.nums.length===20&&new Set(x.nums).size===20&&x.nums.every(n=>Number.isInteger(n)&&n>=1&&n<=80)).map(x=>({...x,nums:x.nums.slice().sort((a,b)=>a-b)}));
+  if(!out.length)throw Error('Empty mirror');return out;
+ }finally{clearTimeout(timer);}
+}
+async function b18Draws(req){
+ if(req.method!=='GET')return json({error:'Method not allowed'},405);
+ const sources=[...DRAW_SOURCES.map(([name,url])=>({name,url,kind:'html'})),{name:'GitHub镜像',url:'https://raw.githubusercontent.com/wenjinliuu/lottery-data-repo/main/public_data/v2/draws/kl8.json',kind:'json'}];
+ const all=await Promise.allSettled(sources.map(x=>drawFetch(x.url,x.kind,x.name)));
+ const official=new Map(),mirror=new Map(),conflicts=new Set(),status=[];
+ for(let i=0;i<all.length;i++){
+  const result=all[i];status.push({name:sources[i].name,latest:result.status==='fulfilled'?Math.max(...result.value.map(x=>x.issue)):null});
+  if(result.status!=='fulfilled')continue;
+  const target=i<2?official:mirror;
+  for(const row of result.value){
+   const prev=target.get(row.issue);
+   if(prev&&(prev.date!==row.date||prev.nums.join(',')!==row.nums.join(','))){conflicts.add(row.issue);continue;}
+   if(prev){if(!prev.source.includes(row.source))prev.source+=' + '+row.source;}
+   else target.set(row.issue,row);
+  }
+ }
+ for(const [issue,row] of official){const m=mirror.get(issue);if(m&&(m.date!==row.date||m.nums.join(',')!==row.nums.join(',')))conflicts.add(issue);}
+ const merged=new Map([...mirror,...official]);for(const id of conflicts)merged.delete(id);
+ const draws=[...merged.values()].sort((a,b)=>a.issue-b.issue);
+ if(!draws.length)return json({error:'公开开奖源暂不可用',sources:status,conflicts:[...conflicts]},503);
+ return json({draws,sources:status,conflicts:[...conflicts],checkedAt:new Date().toISOString()});
+}
+
 export default {async fetch(req,env){
  const url=new URL(req.url);
+ if(url.pathname==='/api/b18-draws')return b18Draws(req);
  if(url.pathname==='/api/health')return json({ok:true,storage:'D1',release:'cloud-pin-v2',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  const b18=url.pathname==='/api/b18-state';
