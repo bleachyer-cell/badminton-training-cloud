@@ -35,7 +35,7 @@ async function b18State(req,env){
 
 
 const DRAW_SOURCES=[
- ['中国福彩网','https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=kl8&dayStart=&dayEnd=&pageNo=1&pageSize=50','cwl'],
+ ['中国福彩网','https://www.cwl.gov.cn/html5/ygkj/wqkjgg/kl8/','html'],
  ['上海福彩','https://www.swlc.net.cn/lottery/kl8.html?limit=50&view=previous','html'],
  ['广西福彩','https://www.gxcaipiao.com.cn/notice/list/kl8/1.html','html']
 ];
@@ -59,20 +59,6 @@ function parseDrawTable(html,source){
  return [...rows.values()].sort((a,b)=>a.issue-b.issue);
 }
 
-function parseNational(j){
- if(!j||j.state!==0||!Array.isArray(j.result)||!j.result.length)throw Error('Invalid national response');
- const rows=new Map(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
- for(const x of j.result){
-  if(!x||typeof x.code!=='string'||!/^20\d{5}$/.test(x.code)||typeof x.date!=='string'||typeof x.red!=='string')throw Error('Invalid national row');
-  if(x.name!==undefined&&!['kl8','快乐8','快乐八'].includes(x.name))throw Error('Wrong game');
-  const dm=x.date.match(/^(\d{4}-\d{2}-\d{2})(?:\s*[(（][^）)]*[）)])?$/),parts=x.red.split(',').map(v=>v.trim());
-  const id=Number(x.code),date=dm?.[1],nums=parts.map(Number);
-  if(!date||date>today||date.slice(0,4)!==x.code.slice(0,4)||!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||id%1000<1||id%1000>366||parts.length!==20||parts.some(v=>!/^\d{1,2}$/.test(v))||new Set(nums).size!==20||nums.some(n=>n<1||n>80)||rows.has(id))throw Error('Invalid or duplicate national draw');
-  rows.set(id,{issue:id,date,nums:nums.sort((a,b)=>a-b),source:'中国福彩网'});
- }
- return [...rows.values()].sort((a,b)=>a.issue-b.issue);
-}
-const NATIONAL_PAGE='https://www.cwl.gov.cn/html5/ygkj/wqkjgg/kl8/';
 function drawError(code){const e=new Error(code);e.drawCode=code;return e;}
 async function officialRequest(url,headers,signal){
  // Follow ordinary redirects only within the same official origin, never to a third party.
@@ -90,26 +76,10 @@ async function officialRequest(url,headers,signal){
 async function drawFetch(url,kind,name){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9500);
  try{
-  const headers={Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'};
-  if(kind==='cwl'){
-   headers.Referer=NATIONAL_PAGE;
-   // Ordinary public website session initialization; no challenge or access-control bypass.
-   const home=await officialRequest(NATIONAL_PAGE,{Accept:'text/html,application/xhtml+xml'},controller.signal);
-   if(!home.ok)throw drawError('PAGE_HTTP_'+home.status);
-   let set=[];
-   try{set=typeof home.headers.getSetCookie==='function'?home.headers.getSetCookie():typeof home.headers.getAll==='function'?home.headers.getAll('Set-Cookie'):[];}catch{}
-   const cookies=set.map(v=>v.split(';')[0].trim()).filter(v=>/^[A-Za-z0-9_.-]+=[^;\r\n]*$/.test(v));
-   if(cookies.length)headers.Cookie=cookies.join('; ');
-   if(home.body)await home.body.cancel();
-  }
-  const res=await officialRequest(url,headers,controller.signal);
+  if(kind!=='html')throw drawError('UNSUPPORTED_SOURCE');
+  const res=await officialRequest(url,{Accept:'text/html,application/xhtml+xml'},controller.signal);
   if(!res.ok)throw drawError('HTTP_'+res.status);
   let body;try{body=await res.text();}catch(e){throw drawError(controller.signal.aborted?'TIMEOUT':'BODY_READ');}
-  if(kind==='cwl'){
-   let j;try{j=JSON.parse(body);}catch{throw drawError('NOT_JSON');}
-   if(!Array.isArray(j?.result)||!j.result.length)throw drawError('EMPTY_API');
-   try{return parseNational(j);}catch{throw drawError('INVALID_API_ROWS');}
-  }
   try{return parseDrawTable(body,name);}catch(e){throw drawError(e.message==='Source conflict'?'SOURCE_CONFLICT':'HTML_NO_VALID_ROWS');}
  }catch(e){throw drawError(controller.signal.aborted?'TIMEOUT':e.drawCode||'UNKNOWN');}
  finally{clearTimeout(timer);}
