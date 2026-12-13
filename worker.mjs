@@ -72,19 +72,51 @@ function parseNational(j){
  }
  return [...rows.values()].sort((a,b)=>a.issue-b.issue);
 }
+const NATIONAL_PAGE='https://www.cwl.gov.cn/html5/ygkj/wqkjgg/kl8/';
+function drawError(code){const e=new Error(code);e.drawCode=code;return e;}
+async function officialRequest(url,headers,signal){
+ // Follow ordinary redirects only within the same official origin, never to a third party.
+ const origin=new URL(url).origin;let current=url;
+ for(let i=0;i<3;i++){
+  let res;try{res=await fetch(current,{headers,signal,redirect:'manual',cf:{cacheTtl:0,cacheEverything:false}});}catch(e){throw drawError(signal.aborted?'TIMEOUT':'NETWORK');}
+  if([301,302,303,307,308].includes(res.status)){
+   const loc=res.headers.get('location');if(!loc)throw drawError('REDIRECT');
+   const next=new URL(loc,current);if(next.origin!==origin)throw drawError('REDIRECT_ORIGIN');current=next.href;continue;
+  }
+  return res;
+ }
+ throw drawError('REDIRECT_LIMIT');
+}
 async function drawFetch(url,kind,name){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9500);
  try{
   const headers={Accept:kind==='html'?'text/html,application/xhtml+xml':'application/json'};
-  if(kind==='cwl')headers.Referer='https://www.cwl.gov.cn/html5/ygkj/wqkjgg/kl8/';
-  const res=await fetch(url,{headers,signal:controller.signal,redirect:'error',cf:{cacheTtl:15,cacheEverything:true}});
-  if(!res.ok)throw Error('HTTP '+res.status);
-  return kind==='html'?parseDrawTable(await res.text(),name):parseNational(await res.json());
- }finally{clearTimeout(timer);}
+  if(kind==='cwl'){
+   headers.Referer=NATIONAL_PAGE;
+   // Ordinary public website session initialization; no challenge or access-control bypass.
+   const home=await officialRequest(NATIONAL_PAGE,{Accept:'text/html,application/xhtml+xml'},controller.signal);
+   if(!home.ok)throw drawError('PAGE_HTTP_'+home.status);
+   let set=[];
+   try{set=typeof home.headers.getSetCookie==='function'?home.headers.getSetCookie():typeof home.headers.getAll==='function'?home.headers.getAll('Set-Cookie'):[];}catch{}
+   const cookies=set.map(v=>v.split(';')[0].trim()).filter(v=>/^[A-Za-z0-9_.-]+=[^;\r\n]*$/.test(v));
+   if(cookies.length)headers.Cookie=cookies.join('; ');
+   if(home.body)await home.body.cancel();
+  }
+  const res=await officialRequest(url,headers,controller.signal);
+  if(!res.ok)throw drawError('HTTP_'+res.status);
+  let body;try{body=await res.text();}catch(e){throw drawError(controller.signal.aborted?'TIMEOUT':'BODY_READ');}
+  if(kind==='cwl'){
+   let j;try{j=JSON.parse(body);}catch{throw drawError('NOT_JSON');}
+   if(!Array.isArray(j?.result)||!j.result.length)throw drawError('EMPTY_API');
+   try{return parseNational(j);}catch{throw drawError('INVALID_API_ROWS');}
+  }
+  try{return parseDrawTable(body,name);}catch(e){throw drawError(e.message==='Source conflict'?'SOURCE_CONFLICT':'HTML_NO_VALID_ROWS');}
+ }catch(e){throw drawError(controller.signal.aborted?'TIMEOUT':e.drawCode||'UNKNOWN');}
+ finally{clearTimeout(timer);}
 }
 function verifyDrawConsensus(all,checkedAt){
  const names=DRAW_SOURCES.map(x=>x[0]),groups=new Map(),conflicts=[],draws=[];
- const sources=names.map((name,i)=>({name,latest:all[i]?.status==='fulfilled'&&all[i].value.length?Math.max(...all[i].value.map(x=>x.issue)):null}));
+ const sources=names.map((name,i)=>({name,latest:all[i]?.status==='fulfilled'&&all[i].value.length?Math.max(...all[i].value.map(x=>x.issue)):null,error:all[i]?.status==='rejected'?(all[i].reason?.drawCode||'UNKNOWN'):null}));
  for(let i=0;i<names.length;i++){
   if(all[i]?.status!=='fulfilled')continue;
   const seen=new Map();
