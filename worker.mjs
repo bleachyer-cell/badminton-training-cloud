@@ -61,21 +61,35 @@ function parseDrawTable(html,source){
 
 
 function parseHebeiDraw(html,source){
- const clean=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<!--[\s\S]*?-->/g,' ');
+ const clean=html.replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<!--[\s\S]*?-->/g,' ');
  const plain=drawText(clean).replace(/&quot;|&#34;/g,'"');
- const titles=[...new Set([...plain.matchAll(/快乐\s*8[”"」]?\s*第\s*(20\d{5})\s*期\s*开奖公告/g)].map(m=>m[1]))];
- const choices=[];
- for(const sel of clean.matchAll(/<select\b[^>]*>([\s\S]*?)<\/select\s*>/gi)){
-  const opts=[...sel[1].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option\s*>/gi)];
+ const titles=[...new Set([...plain.matchAll(/快乐\s*8\s*[”"」]?\s*第\s*(20\d{5})\s*期\s*开奖公告/g)].map(m=>m[1]))];
+ const choices=[],defaults=[];
+ const attr=(s,n)=>new RegExp('(?:^|\\s)'+n+'(?:\\s*=\\s*(?:"[^"]*"|\'[^\']*\'|[^\\s>]+))?(?=\\s|$)','i').test(s);
+ for(const sel of clean.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select\s*>/gi)){
+  if(attr(sel[1],'multiple')||attr(sel[1],'disabled'))continue;
+  const opts=[...sel[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option\s*>/gi)];
   if(!opts.length||!opts.every(o=>/^20\d{5}$/.test(drawText(o[2]))))continue;
-  const picked=opts.filter(o=>/\bselected(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?(?=\s|$)/i.test(o[1]));
-  if(picked.length===1)choices.push(drawText(picked[0][2]));
+  const picked=opts.filter(o=>attr(o[1],'selected'));
+  if(picked.length>1)throw Error('Source conflict');
+  if(picked.length===1){if(!attr(picked[0][1],'disabled'))choices.push(drawText(picked[0][2]));continue;}
+  // A standard single-select defaults to the first enabled option. Accept it
+  // only when the official historical list independently anchors its position.
+  if(opts.length<2||opts.some(o=>attr(o[1],'disabled')))continue;
+  const ids=opts.map(o=>Number(drawText(o[2])));
+  if(new Set(ids).size!==ids.length||ids.some((n,i)=>i>0&&n>=ids[i-1]))continue;
+  const past=plain.match(/往期\s*开奖\s*(?:期次|期号)\s*开奖\s*号码\s*第\s*(20\d{5})\s*期\s*((?:\d{2}[\s,，]+){19}\d{2})(?!\d)/);
+  if(!past)continue;
+  const pn=past[2].split(/[\s,，]+/).map(Number);
+  if(pn.length!==20||new Set(pn).size!==20||pn.some(n=>n<1||n>80))continue;
+  if(ids[1]===Number(past[1])&&Math.floor(ids[0]/1000)===Math.floor(ids[1]/1000)&&ids[0]===ids[1]+1)defaults.push(String(ids[0]));
  }
- const ids=[...new Set([...titles,...choices])];
+ const ids=[...new Set([...titles,...choices,...defaults])];
  if(ids.length>1)throw Error('Source conflict');
  if(ids.length!==1)throw Error('No explicit issue');
- const dates=[...plain.matchAll(/开奖日期\s*[:：]\s*(\d{4}-\d{2}-\d{2})(?:\s+\d{2}:\d{2}:\d{2})?/g)];
- const blocks=[...plain.matchAll(/开奖号码\s*[:：]\s*((?:\d{2}[\s,，]+){19}\d{2})(?!\d)(?=\s*(?:本期|河北本期|往期|$))/g)];
+ const current=plain.split(/往期\s*开奖/)[0];
+ const dates=[...current.matchAll(/开奖日期\s*[:：]\s*(\d{4}-\d{2}-\d{2})(?:\s+\d{2}:\d{2}:\d{2})?/g)];
+ const blocks=[...current.matchAll(/开奖\s*号码\s*[:：]\s*((?:\d{2}[\s,，]+){19}\d{2})(?!\d)(?=\s*(?:本期|河北\s*本期|$))/g)];
  if(dates.length!==1||blocks.length!==1)throw Error('No unique labelled draw');
  const issue=Number(ids[0]),date=dates[0][1],nums=blocks[0][1].split(/[\s,，]+/).map(Number),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
  if(issue%1000<1||issue%1000>366||date.slice(0,4)!==ids[0].slice(0,4)||date>today||!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||nums.length!==20||new Set(nums).size!==20||nums.some(n=>n<1||n>80))throw Error('Invalid draw');
