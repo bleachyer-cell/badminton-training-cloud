@@ -10,11 +10,12 @@ const date=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.pa
 function valid(v){return v&&v.version===1&&v.entries&&typeof v.entries==='object'&&!Array.isArray(v.entries)&&Object.entries(v.entries).every(([k,r])=>date(k)&&r&&Number.isInteger(r.minutes)&&r.minutes>=0&&r.minutes<=1440&&typeof r.note==='string'&&r.note.length<=5000)&&Array.isArray(v.cycles)&&v.cycles.length>0&&v.cycles.every(c=>c&&typeof c.id==='string'&&typeof c.name==='string'&&c.name.trim()&&c.name.length<=60&&((date(c.start)&&(!c.end||(date(c.end)&&c.end>=c.start)))||(c.start===''&&c.end==='')))&&new Set(v.cycles.map(c=>c.id)).size===v.cycles.length&&v.cycles.some(c=>c.id===v.active)}
 
 // B18 personal ledger: separate table, shared existing PIN rate limiter.
+const b18Models=['B18-P','B18-X','B18-X4'];
 const b18Amounts=new Set([0,18,36,54,72]);
 const b18Obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const b18Id=id=>/^20\d{5}$/.test(id)&&+id>=2020001&&+id%1000>=1&&+id%1000<=366;
 function b18Valid(entries,deleted){
- return b18Obj(entries)&&b18Obj(deleted)&&Object.keys(entries).length+Object.keys(deleted).length<=30000&&Object.entries(entries).every(([id,e])=>b18Id(id)&&b18Obj(e)&&Object.keys(e).length>0&&!Object.hasOwn(deleted,id)&&Object.entries(e).every(([m,v])=>['B18-P','B18-X'].includes(m)&&b18Amounts.has(v)))&&Object.entries(deleted).every(([id,v])=>b18Id(id)&&v===true);
+ return b18Obj(entries)&&b18Obj(deleted)&&Object.keys(entries).length+Object.keys(deleted).length<=30000&&Object.entries(entries).every(([id,e])=>b18Id(id)&&b18Obj(e)&&Object.keys(e).length>0&&!Object.hasOwn(deleted,id)&&Object.entries(e).every(([m,v])=>b18Models.includes(m)&&b18Amounts.has(v)))&&Object.entries(deleted).every(([id,v])=>b18Id(id)&&v===true);
 }
 async function b18State(req,env){
  if(!['GET','PUT'].includes(req.method))return json({error:'Method not allowed'},405);
@@ -178,7 +179,7 @@ export default {async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname==='/api/b18-draws')return b18Draws(req);
  if(url.pathname==='/api/health')return json({ok:true,storage:'D1',release:'cloud-pin-v2',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
- if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
+ if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',models:b18Models,configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  const b18=url.pathname==='/api/b18-state';
  if(url.pathname!=='/api/state'&&!b18)return env.ASSETS.fetch(req);
  try{
