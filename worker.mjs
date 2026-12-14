@@ -181,7 +181,7 @@ export default {async fetch(req,env){
  if(url.pathname==='/api/health')return json({ok:true,storage:'D1',release:'cloud-pin-v2',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',models:b18Models,configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  const b18=url.pathname==='/api/b18-state';
- if(url.pathname!=='/api/state'&&!b18)return env.ASSETS.fetch(req);
+ if(url.pathname!=='/api/state'&&!b18)return new Response('Not Found',{status:404,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
  try{
  const header=req.headers.get('authorization')||'';
  if(!/^Bearer [0-9]{4}$/.test(header))return json({error:'请输入四位访问码'},401);
