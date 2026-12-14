@@ -37,7 +37,7 @@ async function b18State(req,env){
 
 const DRAW_SOURCES=[
  ['上海福彩','https://www.swlc.net.cn/lottery/kl8.html?limit=50&view=previous','html'],
- ['广西福彩','https://www.gxcaipiao.com.cn/notice/list/kl8/1.html','html'],
+ ['江苏福彩','https://www.jslottery.com/winning_history?locale=zh-CN&lottery_type_id=17','html'],
  ['河北福彩','https://www.yzfcw.com/game/kl8Announce','hebei-html']
 ];
 function drawText(v){return v.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;|&#xA0;/gi,' ').replace(/\s+/g,' ').trim();}
