@@ -10,7 +10,8 @@ const date=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.pa
 function valid(v){return v&&v.version===1&&v.entries&&typeof v.entries==='object'&&!Array.isArray(v.entries)&&Object.entries(v.entries).every(([k,r])=>date(k)&&r&&Number.isInteger(r.minutes)&&r.minutes>=0&&r.minutes<=1440&&typeof r.note==='string'&&r.note.length<=5000)&&Array.isArray(v.cycles)&&v.cycles.length>0&&v.cycles.every(c=>c&&typeof c.id==='string'&&typeof c.name==='string'&&c.name.trim()&&c.name.length<=60&&((date(c.start)&&(!c.end||(date(c.end)&&c.end>=c.start)))||(c.start===''&&c.end==='')))&&new Set(v.cycles.map(c=>c.id)).size===v.cycles.length&&v.cycles.some(c=>c.id===v.active)}
 
 // B18 personal ledger: separate table, shared existing PIN rate limiter.
-const b18Models=['B18-P','B18-X','B18-X4'];
+// B18-P remains valid for existing ledger entries and backups.
+const b18Models=['B18-P','B18-X','B18-X4','B18-X95'];
 const b18Amounts=new Set([0,18,36,54,72]);
 const b18Obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const b18Id=id=>/^20\d{5}$/.test(id)&&+id>=2020001&&+id%1000>=1&&+id%1000<=366;
