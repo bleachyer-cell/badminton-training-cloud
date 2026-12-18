@@ -11,12 +11,13 @@ function valid(v){return v&&v.version===1&&v.entries&&typeof v.entries==='object
 
 // B18 personal ledger: separate table, shared existing PIN rate limiter.
 // Keep P, X and X4 distinct from their replacements so stored tickets still settle as purchased.
-const b18Models=['B18-P','B18-X','B18-X4','B18-X95','B18-XB','B18-S2','B18-C32','B18-DS','B18-DSF','B18-C32N','B18-C44'];
+const b18Models=['B18-P','B18-X','B18-X4','B18-X95','B18-XB','B18-S2','B18-C32','B18-DS','B18-DSF','B18-C32N','B18-C44','B18-B'];
 const b18Amounts=new Set([0,18,36,54,72]);
+const b18BAmounts=new Set([0,22,44,66,88]);
 const b18Obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const b18Id=id=>/^20\d{5}$/.test(id)&&+id>=2020001&&+id%1000>=1&&+id%1000<=366;
 function b18Valid(entries,deleted){
- return b18Obj(entries)&&b18Obj(deleted)&&Object.keys(entries).length+Object.keys(deleted).length<=30000&&Object.entries(entries).every(([id,e])=>b18Id(id)&&b18Obj(e)&&Object.keys(e).length>0&&!Object.hasOwn(deleted,id)&&Object.entries(e).every(([m,v])=>b18Models.includes(m)&&b18Amounts.has(v)))&&Object.entries(deleted).every(([id,v])=>b18Id(id)&&v===true);
+ return b18Obj(entries)&&b18Obj(deleted)&&Object.keys(entries).length+Object.keys(deleted).length<=30000&&Object.entries(entries).every(([id,e])=>b18Id(id)&&b18Obj(e)&&Object.keys(e).length>0&&!Object.hasOwn(deleted,id)&&Object.entries(e).every(([m,v])=>b18Models.includes(m)&&(m==='B18-B'?b18BAmounts:b18Amounts).has(v)))&&Object.entries(deleted).every(([id,v])=>b18Id(id)&&v===true);
 }
 async function b18State(req,env){
  if(!['GET','PUT'].includes(req.method))return json({error:'Method not allowed'},405);
