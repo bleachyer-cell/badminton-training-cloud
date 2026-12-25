@@ -19,9 +19,26 @@ const b18Id=id=>/^20\d{5}$/.test(id)&&+id>=2020001&&+id%1000>=1&&+id%1000<=366;
 function b18Valid(entries,deleted){
  return b18Obj(entries)&&b18Obj(deleted)&&Object.keys(entries).length+Object.keys(deleted).length<=30000&&Object.entries(entries).every(([id,e])=>b18Id(id)&&b18Obj(e)&&Object.keys(e).length>0&&!Object.hasOwn(deleted,id)&&Object.entries(e).every(([m,v])=>b18Models.includes(m)&&(m==='B18-B'?b18BAmounts:b18Amounts).has(v)))&&Object.entries(deleted).every(([id,v])=>b18Id(id)&&v===true);
 }
+// One-time ledger maintenance, executed only inside the authenticated state handler.
+// Preserve the recorded amount; never infer an absent purchase. Keep the previous issue
+// entry in a private D1 backup and make the correction + completion marker atomic.
+async function b18RepairOnce(env){
+ const name='ledger-repair-2026345-v1',model='B18-E102S39198';
+ const issuePath='$.entries."2026345"',amountPath=issuePath+'."'+model+'"';
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS b18_maintenance (name TEXT PRIMARY KEY, issue_entry TEXT NOT NULL, prior_revision INTEGER NOT NULL, completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)))').run();
+ const done=await env.DB.prepare('SELECT completed FROM b18_maintenance WHERE name=?').bind(name).first();
+ if(done?.completed===1)return;
+ await env.DB.batch([
+  env.DB.prepare("INSERT OR IGNORE INTO b18_maintenance(name,issue_entry,prior_revision) SELECT ?,json_extract(payload,?),revision FROM b18_sync_state WHERE id=1 AND json_type(payload,?)='integer' AND json_extract(payload,?) IN (18,36,54,72)").bind(name,issuePath,amountPath,amountPath),
+  env.DB.prepare('UPDATE b18_sync_state SET payload=json_set(payload,?,json_object(?,json_extract(payload,?))),revision=revision+1 WHERE id=1 AND revision=(SELECT prior_revision FROM b18_maintenance WHERE name=? AND completed=0) AND EXISTS (SELECT 1 FROM json_each(payload,?) WHERE key<>?)').bind(issuePath,model,amountPath,name,issuePath,model),
+  env.DB.prepare('UPDATE b18_maintenance SET completed=1 WHERE name=? AND completed=0').bind(name)
+ ]);
+}
+
 async function b18State(req,env){
  if(!['GET','PUT'].includes(req.method))return json({error:'Method not allowed'},405);
  await env.DB.prepare('CREATE TABLE IF NOT EXISTS b18_sync_state (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0))').run();
+ await b18RepairOnce(env);
  if(req.method==='GET'){
   const row=await env.DB.prepare('SELECT payload,revision FROM b18_sync_state WHERE id=1').first();
   return json(row?{...JSON.parse(row.payload),revision:row.revision}:{entries:{},deleted:{},revision:0});
@@ -181,7 +198,7 @@ export default {async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname==='/api/b18-draws')return b18Draws(req);
  if(url.pathname==='/api/health')return json({ok:true,storage:'D1',release:'cloud-pin-v2',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
- if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',models:b18Models,configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
+ if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',maintenanceVersion:1,models:b18Models,configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  const b18=url.pathname==='/api/b18-state';
  if(url.pathname!=='/api/state'&&!b18)return new Response('Not Found',{status:404,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
  try{
