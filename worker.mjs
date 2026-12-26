@@ -12,7 +12,7 @@ function valid(v){return v&&v.version===1&&v.entries&&typeof v.entries==='object
 // B18 personal ledger: separate table, shared existing PIN rate limiter.
 // Keep P, X and X4 distinct from their replacements so stored tickets still settle as purchased.
 const b18Models=['B18-P','B18-X','B18-X4','B18-X95','B18-XB','B18-S2','B18-C32','B18-DS','B18-DSF','B18-C32N','B18-C44','B18-B','B18-E067','B18-E098','B18-E101','B18-E102','B18-E102G','B18-E102J07','B18-E102R13','B18-E102Q18','B18-E102B51','B18-E102WC32','B18-E102S39198'];
-const b18Amounts=new Set([0,18,36,54,72]);
+const b18Amounts=new Set(Array.from({length:12},(_,i)=>18*i));
 const b18BAmounts=new Set([0,22,44,66,88]);
 const b18Obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const b18Id=id=>/^20\d{5}$/.test(id)&&+id>=2020001&&+id%1000>=1&&+id%1000<=366;
@@ -198,7 +198,7 @@ export default {async fetch(req,env){
  const url=new URL(req.url);
  if(url.pathname==='/api/b18-draws')return b18Draws(req);
  if(url.pathname==='/api/health')return json({ok:true,storage:'D1',release:'cloud-pin-v2',configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
- if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',maintenanceVersion:1,models:b18Models,configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
+ if(url.pathname==='/api/b18-health')return json({ok:true,storage:'D1',release:'b18-ledger-v1',maintenanceVersion:1,amounts:[...b18Amounts],models:b18Models,configured:typeof env.ACCESS_HASH==='string'&&/^[a-f0-9]{64}$/.test(env.ACCESS_HASH)});
  const b18=url.pathname==='/api/b18-state';
  if(url.pathname!=='/api/state'&&!b18)return new Response('Not Found',{status:404,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
  try{
